@@ -1,0 +1,25 @@
+// ONL Fundora data model. Draft starts in Phase 0 (reviewed against F-01, F-02, F-03 and Q-03).
+
+generator client {
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  extensions = [vector]
+}
+
+// Placeholder so migrations and the client work end to end. Replace with the real model.
+model AuditEvent {
+  id         String   @id @default(uuid())
+  occurredAt DateTime @default(now())
+  actorId    String?
+  action     String
+  targetType String?
+  targetId   String?
+  metadata   Json?
+
+  @@index([occurredAt])
+}

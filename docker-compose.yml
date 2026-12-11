@@ -1,0 +1,64 @@
+# Local development services. Production runs these on AWS (F-16, R-09).
+name: fundora
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: fundora
+      POSTGRES_PASSWORD: fundora
+      POSTGRES_DB: fundora
+    ports: ['5432:5432']
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres-init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U fundora']
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    command: ['redis-server', '--appendonly', 'yes']
+    ports: ['6379:6379']
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      retries: 10
+
+  # S3-compatible stand-in for AWS S3 (T-07), on http://localhost:9000
+  s3:
+    image: chrislusf/seaweedfs:latest
+    command:
+      [
+        'server',
+        '-dir=/data',
+        '-ip.bind=0.0.0.0',
+        '-s3',
+        '-s3.port=8333',
+        '-s3.config=/etc/seaweedfs/s3.json',
+      ]
+    ports: ['9000:8333']
+    volumes:
+      - s3data:/data
+      - ./docker/seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:9333/cluster/status || exit 1']
+      interval: 5s
+      retries: 20
+
+  s3-init:
+    image: chrislusf/seaweedfs:latest
+    depends_on:
+      s3:
+        condition: service_healthy
+    entrypoint: ['/bin/sh', '-c']
+    command:
+      - echo "s3.bucket.create -name fundora-documents-dev" | weed shell -master=s3:9333
+    restart: 'no'
+
+volumes:
+  pgdata:
+  redisdata:
+  s3data:
